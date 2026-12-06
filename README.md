@@ -1,0 +1,1 @@
+# declinacao_magnetica
