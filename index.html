@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora de Parâmetros de Norte (Convergência, Declinação & Fator K)</title>
+
+  <!-- Tailwind CSS (local) -->
+  <script src="libs/tailwind.js"></script>
+
+  <!-- Bibliotecas locais (pasta libs/) -->
+  <script src="libs/jspdf.umd.min.js"></script>
+  <script src="libs/FileSaver.min.js"></script>
+
+  <!-- Tailwind Custom Config (mesma identidade visual do projeto base) -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              600: '#15803d',
+              700: '#166534',
+              800: '#14532d',
+              900: '#052e16',
+            },
+            slate: {
+              50: '#f4faf5', 100: '#e4f1e7', 200: '#cfe3d4', 300: '#b0cdb7', 400: '#82a28b',
+              500: '#5d7e67', 600: '#46644f', 700: '#344d3c', 800: '#243a2b', 900: '#13241a', 950: '#0a150f'
+            },
+            blue: {
+              50: '#ecfdf3', 100: '#d1fae0', 200: '#a7f3c6', 300: '#6ee7a4', 400: '#34d399',
+              500: '#10b981', 600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b'
+            },
+            sky: {
+              50: '#f0fdf6', 100: '#dcfce9', 200: '#bbf7d3', 300: '#86efb0', 400: '#4ade80',
+              500: '#22c55e', 600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    .card-transition {
+      transition: all 0.2s ease-in-out;
+    }
+
+    @media screen {
+      body { background-color: #d9eedd !important; }
+      .bg-white:not(.no-tint) { background-color: #f1faf3; }
+      input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.bg-transparent),
+      textarea, select { background-color: #f6fcf7; }
+    }
+
+    @media print {
+      body { background: white !important; }
+      .no-print { display: none !important; }
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e4f1e7;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #b0cdb7;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #82a28b;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans pb-24">
+
+  <!-- NOTIFICAÇÃO TOAST -->
+  <div id="toast" class="fixed top-5 right-5 z-50 transform translate-x-full opacity-0 transition-all duration-300 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-700 pointer-events-none">
+    <span id="toast-icon">ℹ️</span>
+    <span id="toast-msg" class="text-sm font-medium"></span>
+  </div>
+
+  <!-- CABEÇALHO DA APLICAÇÃO -->
+  <header class="bg-gradient-to-r from-brand-900 via-brand-800 to-slate-900 text-white shadow-lg no-print sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center shadow-md text-xl">
+          🧭
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white flex flex-wrap items-center gap-2">
+            Parâmetros de Norte & Sistema UTM
+            <span class="text-[11px] font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30">SIRGAS2000 • IGRF-14</span>
+          </h1>
+          <p class="text-xs text-slate-300">Convergência Meridiana (c) • Declinação Magnética (d) • Variação Anual (ad) • Fator de Escala (K)</p>
+        </div>
+      </div>
+
+      <!-- AÇÕES DE TOPO -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="carregarExemploMetricaTopo()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+          <span>✨</span> Carregar Exemplo (Métrica Topo)
+        </button>
+        <button onclick="limparFormulario()" class="bg-rose-700 hover:bg-rose-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm">
+          <span>🗑️</span> Limpar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main class="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
+
+    <!-- BANNER INFORMATIVO DO MODELO VIGENTE -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
+      <div class="flex items-start gap-3">
+        <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm shrink-0 mt-0.5">
+          🌐
+        </div>
+        <div class="text-xs text-slate-700 space-y-0.5">
+          <p class="font-bold text-slate-900">
+            Modelo Geomagnético Ativo: <span class="text-emerald-700">IGRF-14 (International Geomagnetic Reference Field – 14ª Geração)</span>
+          </p>
+          <p>
+            Épocas disponibilizadas pelo IGRF-14: <b class="text-slate-900">1900.0 a 2030.0</b>, com coeficientes em intervalos de 5 anos e interpolação linear entre épocas. O campo de 2025–2030 é preditivo; o período recomendado para uso corrente é <b class="text-slate-900">2025–2029</b>.
+            UTM: <b>SIRGAS2000/GRS80</b>. Conversão geodésica do IGRF: <b>WGS84</b>, conforme a implementação de referência do BGS.
+          </p>
+        </div>
+      </div>
+      <div class="shrink-0">
+        <span id="badge-validade-data" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+          ✅ Data dentro da vigência IGRF-14
+        </span>
+      </div>
+    </div>
+
+    <!-- CARD 1: ENTRADA DE DADOS DO PONTO -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden no-print">
+      <div class="bg-slate-900 text-white p-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs">1</div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Dados do Ponto, Fuso UTM e Data de Coleta</h2>
+            <p class="text-[11px] text-slate-400">Informe o ponto em coordenadas Geodésicas ou Planas UTM (SIRGAS2000)</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- IDENTIFICAÇÃO, DATA E TIPO DE ENTRADA -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nome / Identificação do Ponto</label>
+            <input type="text" id="pt-nome" value="BASE" placeholder="Ex: BASE, M-01, V-01" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Data de Coleta do Ponto</label>
+            <input type="date" id="pt-data" value="2021-06-24" onchange="calcularParametrosNorte()" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Fuso UTM (Meridiano Central)</label>
+            <select id="pt-fuso" onchange="aoMudarFuso()" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="18S">Fuso 18S (MC 75° W)</option>
+              <option value="18N">Fuso 18N (MC 75° W)</option>
+              <option value="19S">Fuso 19S (MC 69° W)</option>
+              <option value="19N">Fuso 19N (MC 69° W)</option>
+              <option value="20S">Fuso 20S (MC 63° W)</option>
+              <option value="20N">Fuso 20N (MC 63° W)</option>
+              <option value="21S">Fuso 21S (MC 57° W)</option>
+              <option value="21N">Fuso 21N (MC 57° W)</option>
+              <option value="22S" selected>Fuso 22S (MC 51° W)</option>
+              <option value="22N">Fuso 22N (MC 51° W)</option>
+              <option value="23S">Fuso 23S (MC 45° W)</option>
+              <option value="23N">Fuso 23N (MC 45° W)</option>
+              <option value="24S">Fuso 24S (MC 39° W)</option>
+              <option value="25S">Fuso 25S (MC 33° W)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Altitude Elipsoidal h (m) <span class="text-slate-400 font-normal">(opcional)</span></label>
+            <input type="number" step="0.01" id="pt-alt" value="0" onchange="calcularParametrosNorte()" placeholder="Ex: 550.00" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- SELETOR DE MODO DE ENTRADA -->
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-xs font-bold text-slate-700">Tipo de Coordenada de Entrada:</span>
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 cursor-pointer text-xs font-semibold">
+            <input type="radio" name="tipo-entrada" value="GEO" checked onchange="alternarTipoEntrada('GEO')" class="text-blue-600 focus:ring-blue-500" />
+            <span>Coordenadas Geodésicas (Latitude / Longitude)</span>
+          </label>
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 cursor-pointer text-xs font-semibold">
+            <input type="radio" name="tipo-entrada" value="UTM" onchange="alternarTipoEntrada('UTM')" class="text-blue-600 focus:ring-blue-500" />
+            <span>Coordenadas Planas UTM (Este / Norte)</span>
+          </label>
+        </div>
+
+        <!-- CAMPOS GEODÉSICOS -->
+        <div id="box-entrada-geo" class="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/40 p-4 rounded-xl border border-blue-100">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Latitude ($\varphi$) <span class="text-[11px] font-normal text-slate-500">— Ex: 23°02'19.831388" S ou -23.038842</span>
+            </label>
+            <input type="text" id="in-lat" value="23°02'19.831388&quot; S" oninput="calcularParametrosNorte()" placeholder="23°02'19.831388&quot; S" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Longitude ($\lambda$) <span class="text-[11px] font-normal text-slate-500">— Ex: 49°05'38.459693" W ou -49.094017</span>
+            </label>
+            <input type="text" id="in-lon" value="49°05'38.459693&quot; W" oninput="calcularParametrosNorte()" placeholder="49°05'38.459693&quot; W" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- CAMPOS UTM -->
+        <div id="box-entrada-utm" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/40 p-4 rounded-xl border border-blue-100">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Coordenada Este / E (m) <span class="text-[11px] font-normal text-slate-500">— Ex: 695249.476</span>
+            </label>
+            <input type="text" id="in-utm-e" value="" oninput="calcularParametrosNorte()" placeholder="Ex: 695249.476" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Coordenada Norte / N (m) <span class="text-[11px] font-normal text-slate-500">— Ex: 7451586.565</span>
+            </label>
+            <input type="text" id="in-utm-n" value="" oninput="calcularParametrosNorte()" placeholder="Ex: 7451586.565" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div id="msg-erro-entrada" class="text-xs font-semibold text-rose-700 hidden"></div>
+          <div class="ml-auto flex items-center gap-2">
+            <button onclick="calcularParametrosNorte(true)" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-xl text-xs font-bold transition shadow-md shadow-blue-600/20 flex items-center gap-1.5">
+              <span>⚡</span> Calcular Parâmetros de Norte
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CARD 2: QUADRO DE ORIENTAÇÃO E SISTEMA DE COORDENADAS (PADRÃO MÉTRICA TOPO) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+      <div class="bg-slate-900 text-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 no-print">
+        <div class="flex items-center gap-3">
+          <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">2</div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Quadro Técnico: Orientação & Sistema de Coordenadas</h2>
+            <p class="text-[11px] text-slate-400">Visualização técnica pronta para planta topográfica, relatório PDF ou imagem PNG</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="alternarTemaQuadro()" id="btn-tema-quadro" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-slate-700">
+            ☀️ Alternar Fundo Claro / Escuro
+          </button>
+          <button onclick="copiarResumoTexto()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-slate-700">
+            📋 Copiar Texto
+          </button>
+          <button onclick="baixarQuadroPNG()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">
+            🖼️ Baixar PNG
+          </button>
+          <button onclick="baixarQuadroPDF()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">
+            📄 Baixar PDF
+          </button>
+          <button onclick="baixarQuadroDXF()" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition">
+            📐 Baixar DXF
+          </button>
+        </div>
+      </div>
+
+      <!-- QUADRO TÉCNICO (desenhado por app.js: SVG na tela, Canvas no PNG/PDF, DXF para CAD) -->
+      <div class="p-4 sm:p-6">
+        <div id="quadro-tecnico" class="rounded-xl overflow-hidden shadow-inner border border-slate-700 transition-colors duration-200" style="background-color:#0e1726;">
+          <svg id="svg-quadro" viewBox="0 0 1100 530" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg" font-family="'Times New Roman', Times, serif"></svg>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BARRA DE AÇÕES FLUTUANTE INFERIOR -->
+  <div class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 p-3 z-30 no-print shadow-2xl">
+    <div class="max-w-[1120px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <div class="text-xs text-slate-300 flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>SIRGAS2000 (GRS80) • Modelo Geomagnético <b>IGRF-14</b> (Válido até <b>31/12/2029</b>)</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="baixarQuadroPNG()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-1.5 rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/20">
+          🖼️ Exportar Imagem (PNG)
+        </button>
+        <button onclick="baixarQuadroPDF()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-600/20">
+          ⚡ Exportar Relatório (PDF)
+        </button>
+        <button onclick="baixarQuadroDXF()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-xl text-xs font-bold transition shadow-lg shadow-amber-600/20">
+          📐 Exportar CAD (DXF)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT LÓGICO E MATEMÁTICO -->
+  <script src="app.js?v=igrf14-3"></script>
+</body>
+</html>
